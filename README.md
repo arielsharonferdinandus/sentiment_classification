@@ -34,3 +34,84 @@ b = joblib.load("model/sentiment_model.joblib")
 rp.predict_sentiment(b, ["Great"], ["Loved every minute."])
 ```
 `pip install -r requirements.txt` bila di luar Colab.
+
+
+# Amazon Video Games Sentiment API
+
+Backend FastAPI untuk model sentimen (TF-IDF + Logistic Regression, Macro-F1 validasi 0.9405).
+
+## Struktur
+```
+app/                      FastAPI (main, schemas, model_service, config)
+model/sentiment_model.joblib   model hasil export notebook
+review_preprocess.py      wajib ada di root (dipakai saat unpickle model)
+scripts/verify_joblib.py  verifikasi inferensi .joblib tanpa API
+tests/test_api.py         10 tes API
+postman/                  Postman collection
+docs/openapi.json         spesifikasi OpenAPI (Swagger)
+```
+
+## 1. Export & verifikasi .joblib
+Model sudah di-export oleh notebook ke `model/sentiment_model.joblib` (bundle: pipeline, threshold, labels, meta).
+```bash
+uv run --no-project python scripts/verify_joblib.py                                   # 2 sampel pos/neg + cek deterministik
+uv run --no-project python scripts/verify_joblib.py --title "Great" --text "Loved it" # input sendiri
+```
+Input = 2 fitur (`title` opsional, `text` wajib). Output = `label`, `score` (P(positive)), `threshold`.
+
+## 2. Menjalankan service
+Prasyarat: [uv](https://docs.astral.sh/uv/) (`pip install uv` atau `curl -LsSf https://astral.sh/uv/install.sh | sh`) dan Python 3.11/3.12.
+```bash
+uv venv --python 3.11
+source .venv/bin/activate                # Windows: .venv\Scripts\activate
+uv pip install -r requirements.txt       # scikit-learn dikunci 1.6.1 = versi training
+
+export API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"   # Windows PowerShell: $env:API_KEY="..."
+uvicorn app.main:app --port 8000
+```
+Tanpa activate venv: `API_KEY=... uv run --no-project uvicorn app.main:app --port 8000`
+(`--no-project` karena proyek ini tidak punya `pyproject.toml`; uv memakai `.venv` yang sudah dibuat.)
+Docker: `docker build -t sentiment-api . && docker run -e API_KEY=... -p 8000:8000 sentiment-api`
+
+Service **menolak start** jika `API_KEY` tidak di-set. Swagger UI: `http://localhost:8000/docs` (tombol *Authorize* → isi `x-api-key`).
+
+## 3. Endpoint
+`POST /predict` — header wajib `x-api-key: <API_KEY>`
+
+| Field | Tipe | Wajib | Keterangan |
+|---|---|---|---|
+| `text` | string (1–10000) | **ya** | isi ulasan, tidak boleh kosong/spasi saja |
+| `title` | string (≤500) | tidak | judul ulasan, default `""` |
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "x-api-key: $API_KEY" -H "Content-Type: application/json" \
+  -d '{"title":"Best game this year","text":"Graphics are stunning and the gameplay is addictive."}'
+```
+Response `200`:
+```json
+{
+  "model_name": "sentiment-tfidf-logreg",
+  "model_version": "3aa0c83e927a",
+  "label": "positive",
+  "score": 0.9990951680953227,
+  "threshold": 0.48,
+  "status": "ok"
+}
+```
+- `score` = probabilitas kelas positive; `label = positive` bila `score >= threshold`.
+- `model_version` = 12 karakter pertama SHA-256 file model (otomatis berubah jika model diganti).
+- `model_name` bisa diubah lewat env `MODEL_NAME`.
+
+Error (semua berbentuk `{"status":"error","detail":...}`): `401` key salah/hilang, `422` input tidak valid, `413` input melebihi batas.
+`GET /health` (tanpa auth) memeriksa model termuat.
+
+## 4. Postman / Swagger
+Import `postman/sentiment_api.postman_collection.json`, set variabel `base_url` dan `api_key`; tiap request berisi test otomatis.
+
+## Tes
+`requirements-dev.txt` = `requirements.txt` + `pytest` + `httpx` (hanya untuk menjalankan tes, tidak dibutuhkan untuk menjalankan API).
+```bash
+uv pip install -r requirements-dev.txt
+API_KEY=test uv run --no-project pytest -q
+```
