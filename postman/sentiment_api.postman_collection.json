@@ -1,0 +1,83 @@
+{
+  "info": {
+    "name": "Amazon Video Games Sentiment API",
+    "description": "Collection untuk endpoint /predict. Isi variabel `api_key` dengan nilai API_KEY server. Swagger tersedia di {{base_url}}/docs.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8000" },
+    { "key": "api_key", "value": "ganti-dengan-API_KEY-server" }
+  ],
+  "item": [
+    {
+      "name": "Health (tanpa auth)",
+      "request": { "method": "GET", "url": "{{base_url}}/health" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 ok', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"
+      ] } }]
+    },
+    {
+      "name": "Predict - title + text",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{api_key}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{base_url}}/predict",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"Best game this year\",\n  \"text\": \"Graphics are stunning and the gameplay is addictive. Highly recommend!\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "const b = pm.response.json();",
+        "pm.test('200 + skema response', () => {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(b).to.have.all.keys('model_name','model_version','label','score','threshold','status');",
+        "  pm.expect(b.status).to.eql('ok');",
+        "  pm.expect(b.label).to.eql(b.score >= b.threshold ? 'positive' : 'negative');",
+        "});"
+      ] } }]
+    },
+    {
+      "name": "Predict - hanya text (title opsional)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{api_key}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{base_url}}/predict",
+        "body": { "mode": "raw", "raw": "{\n  \"text\": \"Crashes constantly and the disc arrived scratched. I want a refund.\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('200 negative', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().label).to.eql('negative'); });"
+      ] } }]
+    },
+    {
+      "name": "Predict - tanpa x-api-key (expect 401)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/predict",
+        "body": { "mode": "raw", "raw": "{\n  \"text\": \"hello\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('401', () => pm.response.to.have.status(401));"
+      ] } }]
+    },
+    {
+      "name": "Predict - text kosong/hilang (expect 422)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "x-api-key", "value": "{{api_key}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{base_url}}/predict",
+        "body": { "mode": "raw", "raw": "{\n  \"title\": \"hanya judul\"\n}" }
+      },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('422', () => pm.response.to.have.status(422));"
+      ] } }]
+    }
+  ]
+}
