@@ -1,5 +1,8 @@
 import logging
+import os
 import secrets
+
+import mlflow
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Security
@@ -14,6 +17,12 @@ from .schemas import ErrorResponse, PredictRequest, PredictResponse
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 settings = load_settings()  # gagal jika API_KEY belum di-set
+
+
+if os.environ.get("MLFLOW_TRACKING_URI"):
+    mlflow.set_experiment("sentiment-api")
+else:
+    mlflow.tracing.disable()
 
 
 @asynccontextmanager
@@ -32,7 +41,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-api_key_header = APIKeyHeader(name="x-api-key", auto_error=False, description="Static security key")
+api_key_header = APIKeyHeader(name="API_KEY", auto_error=False, description="Static security key")
 
 
 def verify_api_key(key: str | None = Security(api_key_header)) -> None:

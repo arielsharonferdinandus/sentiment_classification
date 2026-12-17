@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import joblib
+import mlflow
 import pandas as pd
 import sklearn
 
@@ -36,6 +37,7 @@ class ModelService:
                            trained_with, sklearn.__version__)
         logger.info("Model dimuat: %s version=%s threshold=%.4f", model_name, self.model_version, self.threshold)
 
+    @mlflow.trace(name="predict")
     def predict(self, title: str, text: str) -> dict:
         df = pd.DataFrame({"title": [title], "text": [text]})
         score = float(self.pipeline.predict_proba(df)[0, 1])  # P(positive)
